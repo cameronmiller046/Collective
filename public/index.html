@@ -2333,8 +2333,8 @@ details.course-mod summary::-webkit-details-marker{display:none}
       <p>And some stories may help someone else find their way.</p>
     </div>
     <div class="cd-wrap">
-      <span class="cd-label" data-release="Now available">Releasing March 1, 2027</span>
-      <div class="cd" data-countdown role="timer" aria-label="Countdown to the release of A Journey from Survival to Healing on March 1, 2027">
+      <span class="cd-label" data-release="Now available">Releasing March 25, 2027</span>
+      <div class="cd" data-countdown role="timer" aria-label="Countdown to the release of A Journey from Survival to Healing on March 25, 2027">
         <div class="cd-cell"><b data-cd="d">--</b><span>Days</span></div>
         <div class="cd-cell"><b data-cd="h">--</b><span>Hours</span></div>
         <div class="cd-cell"><b data-cd="m">--</b><span>Minutes</span></div>
@@ -3848,7 +3848,7 @@ document.addEventListener("click",e=>{
 });
 
 /* ---------- release countdown: A Journey from Survival to Healing ---------- */
-const RELEASE_AT = new Date("2027-03-01T00:00:00-05:00"); // March 1, 2027, 12:00 AM US Eastern
+const RELEASE_AT = new Date("2027-03-25T00:00:00-04:00"); // March 25, 2027, 12:00 AM US Eastern (daylight time)
 function startCountdown(box, target){
   const set = (k,v)=>{ const el=box.querySelector(`[data-cd="${k}"]`); if(el) el.textContent=v; };
   const pad = n=>String(n).padStart(2,"0");
