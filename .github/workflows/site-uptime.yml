@@ -1,0 +1,42 @@
+name: Is the site up?
+
+# Every 10 minutes GitHub opens the home page. If it does not answer properly three times in a row,
+# this run is marked as failed and GitHub emails the owner of the repository about the failed run.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: "Tick this to send a test alert (the run fails on purpose)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Open the home page
+        env:
+          TEST_ALERT: ${{ inputs.test_alert }}
+        run: |
+          if [ "$TEST_ALERT" = "true" ]; then
+            echo "::error::This is only a test of the site-down alert."
+            exit 1
+          fi
+          URL="https://www.rootedandcrownedcollective.org/"
+          for i in 1 2 3; do
+            code=$(curl -s -o page.html -L --max-time 30 -w "%{http_code}" "$URL" || echo 000)
+            if [ "$code" = "200" ] && grep -q "Rooted" page.html; then
+              echo "Site is up (attempt $i)."
+              exit 0
+            fi
+            echo "Attempt $i: answer was $code"
+            sleep 30
+          done
+          echo "::error::The Rooted & Crowned site is DOWN. It did not answer correctly three times in a row."
+          exit 1
