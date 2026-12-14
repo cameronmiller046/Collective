@@ -1194,6 +1194,9 @@ details.course-mod summary::-webkit-details-marker{display:none}
 [data-page="community"] .band--gold .btn--line:hover{background:var(--purple);border-color:var(--purple);color:#E5BE65}
 [data-page="conversations"] .pod-photo img{box-shadow:0 34px 60px -28px rgba(0,0,0,.7)}
 [data-page="community"] section.band.inf-bg{background:radial-gradient(ellipse 58% 78% at 50% 50%,rgba(255,255,255,.93) 0%,rgba(255,255,255,.62) 62%,rgba(255,255,255,.18) 100%),url(/assets/infinite-possibilities-butterflies.webp) center/cover no-repeat}
+/* taller band on wide screens so the butterflies are not cropped; the text stays centered in it */
+[data-page="community"] section.band.inf-bg{min-height:min(57vw,1120px);display:flex;align-items:center}
+[data-page="community"] section.band.inf-bg>.wrap{width:100%}
 /* gold bar under the page names, across the top of every page */
 .site-head{border-bottom:0}
 .site-head::after{content:"";display:block;height:5px;background:linear-gradient(90deg,#B8872A 0%,#D6A23A 22%,#E5BE65 50%,#D6A23A 78%,#B8872A 100%)}
