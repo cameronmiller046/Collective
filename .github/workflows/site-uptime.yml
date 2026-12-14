@@ -1,42 +1,99 @@
 name: Is the site up?
 
-# Every 10 minutes GitHub opens the home page. If it does not answer properly three times in a row,
-# this run is marked as failed and GitHub emails the owner of the repository about the failed run.
+# GitHub wakes this up every hour, but it only opens the website:
+# - at 12 AM, 6 AM, 12 PM and 6 PM UTC (the regular check, every 6 hours), or
+# - every hour while a "The website is down" alert is still open (to remind and to notice recovery).
+# Emails (through a GitHub issue assigned to the owner):
+# - once when the site is first found down,
+# - a reminder each hour while it stays down,
+# - once when it is back up (the issue is closed).
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "7 * * * *"
   workflow_dispatch:
     inputs:
       test_alert:
-        description: "Tick this to send a test alert (the run fails on purpose)"
+        description: "Tick this to send a test alert (pretends the site is down). Run it again unticked to close it."
         type: boolean
         default: false
 
 permissions:
   contents: read
+  issues: write
+
+concurrency:
+  group: site-uptime
+  cancel-in-progress: false
 
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
+      - name: Decide whether to check now
+        id: decide
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: "open", per_page: 100 });
+            const existing = open.find((i) => !i.pull_request && i.title === "The website is down");
+            const regular = new Date().getUTCHours() % 6 === 0;
+            const manual = context.eventName === "workflow_dispatch";
+            const check = manual || regular || !!existing;
+            core.info(`manual=${manual} regularHour=${regular} alertOpen=${!!existing} -> check=${check}`);
+            core.setOutput("check", String(check));
+
       - name: Open the home page
+        id: probe
+        if: steps.decide.outputs.check == 'true'
         env:
           TEST_ALERT: ${{ inputs.test_alert }}
         run: |
           if [ "$TEST_ALERT" = "true" ]; then
-            echo "::error::This is only a test of the site-down alert."
-            exit 1
+            echo "Test alert: pretending the site is down."
+            echo "up=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           URL="https://www.rootedandcrownedcollective.org/"
           for i in 1 2 3; do
             code=$(curl -s -o page.html -L --max-time 30 -w "%{http_code}" "$URL" || echo 000)
             if [ "$code" = "200" ] && grep -q "Rooted" page.html; then
               echo "Site is up (attempt $i)."
+              echo "up=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             echo "Attempt $i: answer was $code"
             sleep 30
           done
-          echo "::error::The Rooted & Crowned site is DOWN. It did not answer correctly three times in a row."
-          exit 1
+          echo "Site did not answer correctly three times in a row."
+          echo "up=false" >> "$GITHUB_OUTPUT"
+
+      - name: Email the owner only when something changes
+        if: steps.decide.outputs.check == 'true'
+        uses: actions/github-script@v7
+        env:
+          SITE_UP: ${{ steps.probe.outputs.up }}
+          TEST_ALERT: ${{ inputs.test_alert }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const up = process.env.SITE_UP === "true";
+            const test = process.env.TEST_ALERT === "true";
+            const title = "The website is down";
+            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: "open", per_page: 100 });
+            const existing = open.find((i) => !i.pull_request && i.title === title);
+            const stamp = new Date().toUTCString();
+            if (!up) {
+              if (!existing) {
+                await github.rest.issues.create({
+                  owner, repo, title, assignees: [owner],
+                  body: `@${owner} ${test ? "This is only a TEST of the alert. " : ""}The Rooted & Crowned website did not answer correctly three times in a row (${stamp}).\n\nWhat to check first: your Railway account (billing and email notices), then the Railway project "Collective".\n\nYou will get a reminder every hour while it stays down, and one email when it is back. This alert closes by itself.`,
+                });
+              } else {
+                await github.rest.issues.createComment({ owner, repo, issue_number: existing.number, body: `@${owner} Reminder: the site is still down as of ${stamp}.` });
+              }
+            } else if (existing) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: existing.number, body: `@${owner} The site is back up (${stamp}).` });
+              await github.rest.issues.update({ owner, repo, issue_number: existing.number, state: "closed" });
+            }
