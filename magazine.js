@@ -32,6 +32,16 @@ const DEFAULT_ISSUE = {
   releaseDate: "2026-11-01", releaseTime: "00:00", approved: false, updatedAt: null,
 };
 
+// Issues added after launch. On start, any of these missing from the saved list is added (never approved, never touching saved issues).
+const LATER_ISSUES = [
+  {
+    id: "issue-2", title: "A Crowned Perspective", tagline: "The Journey Begins In YOU.",
+    edition: "The Winter Edition", theme: "A Season of Stillness and Light",
+    volume: "Volume 1 · Issue 2", dateLabel: "December 2026",
+    releaseDate: "2026-12-20", releaseTime: "00:00", approved: false, updatedAt: null,
+  },
+];
+
 module.exports = function createMagazine({ dataDir, mediaDir, adminSecret, uploadToken }) {
   const file = path.join(dataDir, "magazine.json");
   let db = { issues: [{ ...DEFAULT_ISSUE }] };
@@ -52,6 +62,11 @@ module.exports = function createMagazine({ dataDir, mediaDir, adminSecret, uploa
     try { const tmp = file + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(db)); fs.renameSync(tmp, file); }
     catch (e) { console.error("magazine: could not save:", e.message); }
   };
+  { // add any later issue that is not in the saved list yet
+    let added = false;
+    for (const d of LATER_ISSUES) if (!db.issues.some((i) => i.id === d.id)) { db.issues.push({ ...d }); added = true; }
+    if (added) save();
+  }
 
   const releaseMs = (it) => (it.releaseDate ? etInstant(it.releaseDate, it.releaseTime || "00:00") : null);
   const isReleased = (it) => !!it.approved && releaseMs(it) !== null && Date.now() >= releaseMs(it);
@@ -97,12 +112,31 @@ module.exports = function createMagazine({ dataDir, mediaDir, adminSecret, uploa
   }
   const isLiveNow = () => isReleased(current());
 
-  function publicInfo(preview) {
-    const it = current(), st = state(it, preview), rel = releaseMs(it);
+  // the issue a visitor asked to read: any RELEASED issue by id; an unreleased one only with the admin preview link; otherwise the current one
+  function pick(id, preview) {
+    if (id) { const it = db.issues.find((i) => i.id === id); if (it && (preview || isReleased(it))) return it; }
+    return current();
+  }
+  const labelOf = (ms) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(new Date(ms));
+  const timeOf = (ms) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(ms));
+
+  function publicInfo(preview, issueId) {
+    const cur = current(), it = pick(issueId, preview), st = state(it, preview), rel = releaseMs(it);
     const out = {
       state: st, serverNow: Date.now(), preview: !!preview,
       issue: { id: it.id, title: it.title, tagline: it.tagline, edition: it.edition, theme: it.theme, volume: it.volume, dateLabel: it.dateLabel },
+      latestId: cur.id,
+      // every released issue stays readable: newest first (unreleased issues are never listed)
+      archive: db.issues.filter(isReleased).sort((a, b) => releaseMs(b) - releaseMs(a)).map((i) => ({ id: i.id, edition: i.edition, volume: i.volume, dateLabel: i.dateLabel })),
     };
+    // while the newest issue is being read, the next scheduled issue shows as a countdown (its pages and approval status are never exposed)
+    if (st === "released" && it.id === cur.id) {
+      const nx = db.issues.filter((i) => i.releaseDate && !isReleased(i)).sort((a, b) => releaseMs(a) - releaseMs(b))[0];
+      if (nx) {
+        const r = releaseMs(nx);
+        out.next = { id: nx.id, edition: nx.edition, theme: nx.theme, volume: nx.volume, dateLabel: nx.dateLabel, releaseAt: r, releaseLabel: labelOf(r), releaseTimeLabel: timeOf(r), showCountdown: r - Date.now() <= COUNTDOWN_DAYS * 86400000, pendingApproval: Date.now() >= r && !nx.approved };
+      }
+    }
     if (st !== "released" && rel) {
       out.releaseAt = rel;
       out.releaseLabel = new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(new Date(rel));
@@ -125,7 +159,8 @@ module.exports = function createMagazine({ dataDir, mediaDir, adminSecret, uploa
   function handlePublic(req, res, urlPath, params) {
     if (urlPath === "/api/magazine" && req.method === "GET") {
       const tok = params.get("preview");
-      send(res, 200, publicInfo(validPreview(tok) ? tok : null));
+      const want = String(params.get("issue") || ""); // optional: read a specific issue (released ones only, unless the admin preview link is used)
+      send(res, 200, publicInfo(validPreview(tok) ? tok : null, /^[a-z0-9-]{1,40}$/.test(want) ? want : ""));
       return true;
     }
     const m = /^\/magazine-media\/([a-z0-9-]{1,40})\/([A-Za-z0-9._-]{1,100})$/.exec(urlPath);
@@ -165,7 +200,7 @@ module.exports = function createMagazine({ dataDir, mediaDir, adminSecret, uploa
       send(res, 200, { issue: id, files: list });
       return true;
     }
-    if (!name || !(name === "order.json" || /^page-\d\d\.webp$/.test(name) || /^[A-Za-z0-9._-]+\.pdf$/.test(name))) { send(res, 400, { error: "That file name is not allowed." }); return true; }
+    if (!name || !(name === "order.json" || /^page-\d\d\.(webp|jpe?g|png)$/.test(name) || /^[A-Za-z0-9._-]+\.pdf$/.test(name))) { send(res, 400, { error: "That file name is not allowed." }); return true; }
     const parts = []; let size = 0, tooBig = false;
     req.on("data", (c) => {
       if (tooBig) return;

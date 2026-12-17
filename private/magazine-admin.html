@@ -51,6 +51,12 @@ ul.files{margin:8px 0 0;padding-left:18px;color:var(--lav);font-size:13.5px;colu
 <main>
   <div class="banner" id="temp" hidden><b>Settings are stored temporarily.</b> Attach the Railway Volume and set <code>DATA_DIR</code> so they survive site updates.</div>
 
+  <section class="card" id="pick" hidden>
+    <h2>Issue</h2>
+    <p class="hint">Choose which issue you are looking at. Each issue has its own release date, approval and pages.</p>
+    <div id="issueBtns" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px"></div>
+  </section>
+
   <section class="card">
     <h2>Where this issue stands</h2>
     <div class="status" id="status"></div>
@@ -83,7 +89,7 @@ ul.files{margin:8px 0 0;padding-left:18px;color:var(--lav);font-size:13.5px;colu
 </main>
 <script>
 const $=s=>document.querySelector(s);
-let D=null, I=null;
+let D=null, I=null, SEL=null;
 async function post(path,body){
   const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Action":"1"},body:JSON.stringify(body)});
   return {ok:r.ok,j:await r.json().catch(()=>({}))};
@@ -92,17 +98,22 @@ const fmt=ms=>new Date(ms).toLocaleString("en-US",{timeZone:"America/New_York",w
 function badge(cls,text){const b=document.createElement("span");b.className="badge "+cls;b.textContent=text;return b;}
 async function load(){
   const r=await fetch("/admin/magazine/data.json",{cache:"no-store"}); if(!r.ok) return;
-  D=await r.json(); I=D.issues[0]; render();
+  D=await r.json();
+  // keep the issue you were on; otherwise open the next one that is not out yet, or the newest
+  I=D.issues.find(i=>i.id===SEL)||D.issues.find(i=>!i.released)||D.issues[D.issues.length-1]; SEL=I.id; render();
 }
 function render(){
   $("#temp").hidden=D.persistent!==false;
+  $("#pick").hidden=D.issues.length<2;
+  const ib=$("#issueBtns"); ib.replaceChildren();
+  D.issues.forEach(i=>{ const b=document.createElement("button"); b.type="button"; b.className="pill"; b.textContent=[i.dateLabel,i.edition].filter(Boolean).join(" · ")+(i.released?" (live)":""); if(i.id===I.id){ b.setAttribute("aria-current","true"); b.style.background="var(--gold-deep)"; b.style.color="var(--plum)"; } b.addEventListener("click",()=>{ SEL=i.id; I=i; render(); }); ib.append(b); });
   const st=$("#status"); st.replaceChildren();
   const left=I.releaseAt?I.releaseAt-D.serverNow:null;
   if(I.released){ st.append(badge("live","Live"),document.createTextNode("The magazine is open to the public.")); $("#statusNote").textContent="Released "+fmt(I.releaseAt)+"."; }
   else if(!I.releaseDate){ st.append(badge("off","Not scheduled"),document.createTextNode("Visitors see “Release date to be announced.”")); $("#statusNote").textContent="Set a release date below to begin the countdown."; }
   else if(!I.approved){ st.append(badge("wait","Waiting for approval"),document.createTextNode("Scheduled for "+fmt(I.releaseAt))); $("#statusNote").textContent=(left<=0?"The release time has passed, but ":"")+"nothing opens to the public until you tick “Approved to publish.”"; }
   else { st.append(badge("wait","Approved & scheduled"),document.createTextNode("Opens "+fmt(I.releaseAt))); $("#statusNote").textContent=Math.max(0,Math.ceil(left/86400000))+" day(s) to go. It opens automatically at that moment."; }
-  const p=$("#previewBtn"); p.hidden=!I.pages.length; p.href="/magazine?preview="+encodeURIComponent(D.previewToken);
+  const p=$("#previewBtn"); p.hidden=!I.pages.length; p.href="/magazine?preview="+encodeURIComponent(D.previewToken)+"&issue="+encodeURIComponent(I.id);
   $("#rDate").value=I.releaseDate||""; $("#rTime").value=I.releaseTime||"00:00"; $("#approved").checked=!!I.approved;
   for(const k of ["title","tagline","edition","theme","volume","dateLabel"]) $("#"+k).value=I[k]||"";
   const box=$("#pages"); box.replaceChildren();

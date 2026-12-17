@@ -752,6 +752,12 @@ p{margin:0}
 .mag-welcome .mag-em{font-family:var(--serif);font-style:italic;font-size:1.55rem;line-height:1.35;color:var(--gold-soft)}
 .mag-crown{width:92px;height:auto;border-radius:50%;box-shadow:0 0 0 2px rgba(229,190,101,.6),0 10px 30px rgba(0,0,0,.5)}
 .mag-reader{padding:28px 0 46px}
+.mag-upcoming{padding:clamp(34px,5vw,56px) 0}
+.mag-more{padding:clamp(34px,5vw,56px) 0}
+.mag-issues{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.mag-issues button{font:600 12px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--ivory);background:transparent;border:1px solid var(--line-dark);padding:12px 20px;border-radius:999px;cursor:pointer}
+.mag-issues button:hover{border-color:var(--gold-soft)}
+.mag-issues button[aria-current="true"]{background:var(--gold-soft);border-color:var(--gold-soft);color:var(--plum);cursor:default}
 .mag-bar{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;justify-content:center;margin:0 auto 16px;padding:0 12px;color:var(--lav);font-size:14px}
 .mag-bar button,.mag-bar a{font:600 12px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--ivory);background:transparent;border:1px solid var(--line-dark);padding:10px 16px;border-radius:999px;cursor:pointer;text-decoration:none}
 .mag-bar button:hover,.mag-bar a:hover{border-color:var(--gold)}
@@ -3199,6 +3205,22 @@ details.course-mod summary::-webkit-details-marker{display:none}
     <div class="mag-thumbs" id="magThumbs" aria-label="Jump to a page"></div>
   </section>
 
+  <section class="band band--plum2 mag-upcoming" id="magUpcoming" hidden aria-label="The next issue"><div class="wrap center" style="max-width:780px;gap:14px">
+    <span class="eyebrow" style="color:var(--gold-soft)">Coming next</span>
+    <h2 class="h-m" id="upTitle"></h2>
+    <p class="script" id="upText" style="font-size:clamp(1.4rem,2.6vw,1.9rem)"></p>
+    <div class="mag-count" id="upCount" hidden role="timer" aria-live="off">
+      <div><b id="uD">0</b><span>days</span></div><div><b id="uH">0</b><span>hours</span></div><div><b id="uM">0</b><span>minutes</span></div><div><b id="uS">0</b><span>seconds</span></div>
+    </div>
+    <p class="caps" id="upWhen" style="color:var(--gold-soft)"></p>
+  </div></section>
+
+  <section class="band band--plum2 mag-more" id="magMore" hidden aria-label="Other issues"><div class="wrap center" style="max-width:860px;gap:16px">
+    <span class="eyebrow" style="color:var(--gold-soft)">Previous issues</span>
+    <p class="lede" style="margin:0">Every issue stays here to read, free.</p>
+    <div class="mag-issues" id="magIssues"></div>
+  </div></section>
+
   <section class="band band--ivory"><div class="wrap" style="display:grid;gap:18px;max-width:860px">
     <div class="sec-head" style="margin:0"><span class="eyebrow">About the magazine</span><h2 class="h-l">A monthly space for self-discovery.</h2></div>
     <p class="lede" style="color:var(--plum-muted)"><i>A Crowned Perspective</i> is the monthly digital magazine of Rooted &amp; Crowned Collective, exploring conscious self-discovery, mindfulness, personal development, intentional living and the growing experiences within the Collective. Every issue stays here to read, free, with no sign-up needed.</p>
@@ -4001,25 +4023,82 @@ const ROUTES={"":"home","about":"about","root-to-crown":"framework","programs":"
   "alignment-studio":"studio","magazine":"magazine","voices":"voices","contact":"contact","speaking":["contact","speaking"],"legal":"legal","privacy":["legal","privacy"],"terms":["legal","terms"],"accessibility":["legal","accessibility"]};
 const PAGE_NAV={home:"/",about:"/about",framework:"/root-to-crown",programs:"/programs",studio:"/alignment-studio",conversations:"/conversations",magazine:"/magazine",books:"/books",app:"/app",community:"/community",ecosystem:"/ecosystem",infinite:"/infinite-possibilities",support:"/support",contact:"/contact",start:"/start-here",shop:"/shop"};
 /* ---------- A Crowned Perspective: monthly digital magazine (countdown, welcome screen, flip-page reader) ---------- */
-const MAG={list:[],real:0,curSrc:null,data:null,off:0,timer:null,open:false,aspect:11/8.5,aspectSet:false,f:0,L:0,fMax:0,spread:false,pw:0,ph:0,leaves:[],n:0,curPage:0,pagesKey:"",settle:null};
+const MAG={issueId:"",timer2:null,list:[],real:0,curSrc:null,data:null,off:0,timer:null,open:false,aspect:11/8.5,aspectSet:false,f:0,L:0,fMax:0,spread:false,pw:0,ph:0,leaves:[],n:0,curPage:0,pagesKey:"",settle:null};
 const mg=id=>document.getElementById(id);
 const magTok=()=>new URLSearchParams(location.search).get("preview")||"";
 async function magLoad(){
   const tok=magTok();
   try{
-    const r=await fetch("/api/magazine"+(tok?"?preview="+encodeURIComponent(tok):""),{cache:"no-store"});
+    const q=new URLSearchParams(); if(tok) q.set("preview",tok);
+    const want=MAG.issueId||new URLSearchParams(location.search).get("issue")||""; if(want) q.set("issue",want);
+    const r=await fetch("/api/magazine"+(q.toString()?"?"+q:""),{cache:"no-store"});
     if(!r.ok) return;
     MAG.data=await r.json(); MAG.off=MAG.data.serverNow-Date.now();
   }catch(e){ return; }
   magRender();
 }
+/* a short burst of confetti in the Collective's colors (no library); skipped for visitors who ask for reduced motion */
+function magConfetti(){
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches||document.getElementById("magConfetti")) return;
+  const cv=document.createElement("canvas"); cv.id="magConfetti"; cv.setAttribute("aria-hidden","true");
+  cv.style.cssText="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999";
+  const dpr=Math.min(devicePixelRatio||1,2), W=cv.width=innerWidth*dpr, H=cv.height=innerHeight*dpr; document.body.append(cv);
+  const ctx=cv.getContext("2d"), cols=["#e5be65","#d9a24a","#c0392b","#e67e22","#f1c40f","#27ae60","#2980b9","#8e5bd0","#f7ecd4"], n=Math.round(Math.min(170,Math.max(80,innerWidth/8)));
+  const ps=Array.from({length:n},(_,i)=>({x:W*(i%2?0.1:0.9)+Math.random()*W*0.05,y:H*0.75,vx:(i%2?1:-1)*(4+Math.random()*9)*dpr,vy:-(11+Math.random()*13)*dpr,w:(6+Math.random()*7)*dpr,h:(3+Math.random()*5)*dpr,r:Math.random()*6.28,vr:(Math.random()-.5)*.4,c:cols[i%cols.length]}));
+  const t0=performance.now();
+  (function frame(t){
+    const age=t-t0; ctx.clearRect(0,0,W,H);
+    ps.forEach(p=>{ p.vy+=0.32*dpr; p.vx*=0.992; p.x+=p.vx; p.y+=p.vy; p.r+=p.vr; ctx.save(); ctx.globalAlpha=Math.max(0,Math.min(1,(4200-age)/900)); ctx.translate(p.x,p.y); ctx.rotate(p.r); ctx.fillStyle=p.c; ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h); ctx.restore(); });
+    if(age<4200) requestAnimationFrame(frame); else cv.remove();
+  })(t0);
+}
+/* the next issue as a countdown, and a button for every released issue so earlier ones stay readable */
+function magExtras(d){
+  clearInterval(MAG.timer2);
+  const up=mg("magUpcoming"), more=mg("magMore"); up.hidden=more.hidden=true;
+  const n=d.next;
+  if(n){
+    up.hidden=false;
+    mg("upTitle").textContent=[n.edition,n.dateLabel].filter(Boolean).join(" · ");
+    mg("upText").textContent=n.theme||"";
+    const cnt=mg("upCount"), when=mg("upWhen"); cnt.hidden=true; when.textContent="";
+    if(n.pendingApproval){ when.textContent="Arriving very soon"; MAG.timer2=setInterval(magLoad,60000); }
+    else {
+      when.textContent="Opens "+n.releaseLabel+(n.releaseTimeLabel?" at "+n.releaseTimeLabel:"");
+      if(n.showCountdown){
+        cnt.hidden=false;
+        const tick=()=>{
+          const ms=n.releaseAt-(Date.now()+MAG.off);
+          if(ms<=0){ clearInterval(MAG.timer2); MAG.celebrate=true; setTimeout(magLoad,1500); return; }
+          const s=Math.floor(ms/1000);
+          mg("uD").textContent=Math.floor(s/86400); mg("uH").textContent=Math.floor(s%86400/3600); mg("uM").textContent=Math.floor(s%3600/60); mg("uS").textContent=s%60;
+        };
+        tick(); MAG.timer2=setInterval(tick,1000);
+      }
+    }
+  }
+  const list=d.archive||[];
+  if(list.length>1){
+    more.hidden=false; const box=mg("magIssues"); box.replaceChildren();
+    list.forEach(i=>{
+      const b=document.createElement("button"); b.type="button";
+      b.textContent=[i.dateLabel,i.edition].filter(Boolean).join(" · ");
+      if(i.id===d.issue.id){ b.setAttribute("aria-current","true"); b.textContent+=" (reading now)"; }
+      else b.addEventListener("click",async()=>{
+        MAG.issueId=(i.id===d.latestId)?"":i.id; MAG.curSrc=null; MAG.pagesKey=""; MAG.open=true;
+        await magLoad(); mg("magReader").scrollIntoView({behavior:"smooth",block:"start"});
+      });
+      box.append(b);
+    });
+  }
+}
 function magRender(){
   const d=MAG.data; if(!d) return; const it=d.issue;
   mg("magTitle").textContent=it.title; mg("magTagline").textContent=it.tagline;
   mg("magEdition").textContent=[it.edition,it.volume,it.dateLabel].filter(Boolean).join(" · ");
-  clearInterval(MAG.timer);
+  clearInterval(MAG.timer); clearInterval(MAG.timer2);
   const wait=mg("magWait"), open=mg("magOpen"), reader=mg("magReader");
-  wait.hidden=open.hidden=reader.hidden=true; mg("magPreview").hidden=!d.preview;
+  wait.hidden=open.hidden=reader.hidden=true; mg("magPreview").hidden=!d.preview; mg("magUpcoming").hidden=mg("magMore").hidden=true;
   if(d.state!=="released"){
     wait.hidden=false; const cnt=mg("magCount"); cnt.hidden=true; mg("magWhen").textContent="";
     if(d.state==="tba"){
@@ -4037,7 +4116,7 @@ function magRender(){
         cnt.hidden=false;
         const tick=()=>{
           const ms=d.releaseAt-(Date.now()+MAG.off);
-          if(ms<=0){ clearInterval(MAG.timer); setTimeout(magLoad,1500); return; }
+          if(ms<=0){ clearInterval(MAG.timer); MAG.celebrate=true; setTimeout(magLoad,1500); return; }
           const s=Math.floor(ms/1000);
           mg("cD").textContent=Math.floor(s/86400); mg("cH").textContent=Math.floor(s%86400/3600); mg("cM").textContent=Math.floor(s%3600/60); mg("cS").textContent=s%60;
         };
@@ -4046,6 +4125,8 @@ function magRender(){
     }
     return;
   }
+  magExtras(d);
+  if(MAG.celebrate){ MAG.celebrate=false; magConfetti(); }
   if(!MAG.open){ open.hidden=false; return; }
   reader.hidden=false;
   const key=JSON.stringify(d.pages||[])+(d.pdf||"");
@@ -4145,7 +4226,9 @@ function magFull(){
   magBuild();
 }
 document.addEventListener("fullscreenchange",()=>{ if(!document.fullscreenElement&&mg("magReader").classList.contains("mag-full")) magFull(); });
-mg("magOpenBtn").addEventListener("click",()=>{ MAG.open=true; magRender(); mg("magReader").scrollIntoView({behavior:"instant",block:"start"}); });
+mg("magOpenBtn").addEventListener("click",()=>{ MAG.open=true; magRender();
+  const d=MAG.data; if(d&&d.state==="released"&&d.issue.id===d.latestId&&(d.archive||[]).length>1) magConfetti(); /* a new issue (not the first) opens with confetti */
+  mg("magReader").scrollIntoView({behavior:"instant",block:"start"}); });
 mg("magPrev").addEventListener("click",()=>magGo(MAG.f-1));
 mg("magNext").addEventListener("click",()=>magGo(MAG.f+1));
 mg("magZoom").addEventListener("click",magZoom);
@@ -4167,7 +4250,7 @@ let magRz; window.addEventListener("resize",()=>{ clearTimeout(magRz); magRz=set
 window.addEventListener("routechange",()=>{
   const on=!document.querySelector('[data-page="magazine"]').hidden;
   if(on) magLoad();
-  else { clearInterval(MAG.timer); if(mg("magReader").classList.contains("mag-full")) magFull(); const z=document.querySelector(".mag-zoom"); if(z) z.remove(); }
+  else { clearInterval(MAG.timer); clearInterval(MAG.timer2); if(mg("magReader").classList.contains("mag-full")) magFull(); const z=document.querySelector(".mag-zoom"); if(z) z.remove(); }
 });
 
 /* ---------- home page magazine banner: shows the real state (to be announced, countdown or released); the static text is the fallback ---------- */
@@ -4181,8 +4264,9 @@ async function homeMagLoad(){
   if(d.state==="released"){
     g("hmEyebrow").textContent="The New Issue Is Here";
     g("hmMsg").textContent=[it.edition,it.dateLabel].filter(Boolean).join(" · ")+". Free to read, with no sign-up needed.";
-    g("hmWhen").textContent="Now open";
-    btn.firstChild.textContent="Read the Magazine ";
+    g("hmWhen").textContent=d.next?"Now open · Next issue "+(d.next.pendingApproval?"arriving very soon":"opens "+d.next.releaseLabel):"Now open";
+    if(d.next&&d.next.pendingApproval) HM.timer=setInterval(homeMagLoad,60000);
+    btn.firstChild.textContent=d.next?"Guess what’s next? Find out here ":"Read the Magazine ";
     return;
   }
   btn.firstChild.textContent="Visit the Magazine ";
