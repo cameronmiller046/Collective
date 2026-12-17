@@ -759,7 +759,7 @@ p{margin:0}
 .mag-issues button:hover{border-color:var(--gold-soft)}
 .mag-issues button[aria-current="true"]{background:var(--gold-soft);border-color:var(--gold-soft);color:var(--plum);cursor:default}
 .mag-bar{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;justify-content:center;margin:0 auto 16px;padding:0 12px;color:var(--lav);font-size:14px}
-.mag-bar button,.mag-bar a{font:600 12px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--ivory);background:transparent;border:1px solid var(--line-dark);padding:10px 16px;border-radius:999px;cursor:pointer;text-decoration:none}
+.mag-bar button,.mag-bar a{font:600 12px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--ivory);background:transparent;border:1px solid var(--line-dark);padding:0 18px;min-height:46px;min-width:46px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;cursor:pointer;text-decoration:none}
 .mag-bar button:hover,.mag-bar a:hover{border-color:var(--gold)}
 .mag-bar button[disabled]{opacity:.35;cursor:default}
 .mag-bar button:focus-visible,.mag-bar a:focus-visible,.mag-thumbs button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
@@ -779,18 +779,19 @@ p{margin:0}
 .mag-face.back::after{background:linear-gradient(to left,rgba(0,0,0,.24),rgba(0,0,0,0) 9%)}
 .mag-empty,.mag-hint{text-align:center;color:var(--lav);font-size:13.5px;margin:6px 16px}
 .mag-thumbs{display:flex;gap:8px;overflow-x:auto;padding:14px 16px 4px;max-width:1280px;margin:0 auto;scrollbar-width:thin}
-.mag-thumbs button{flex:none;width:64px;padding:0;border:2px solid transparent;background:#f4efe6;border-radius:3px;cursor:pointer;overflow:hidden;opacity:.75}
+.mag-thumbs button{flex:none;width:64px;aspect-ratio:8.5/11;padding:0;border:2px solid transparent;background:#f4efe6;border-radius:3px;cursor:pointer;overflow:hidden;opacity:.75}
 .mag-thumbs button[aria-current="true"]{border-color:var(--gold);opacity:1}
-.mag-thumbs img{display:block;width:100%;height:auto}
+.mag-thumbs img{display:block;width:100%;height:100%;object-fit:cover}
 .mag-reader.mag-full{position:fixed;inset:0;z-index:1000;padding:12px 0;overflow:auto;background:var(--plum-deep)}
 .mag-reader.mag-full .mag-thumbs,.mag-reader.mag-full .mag-hint{display:none}
 .mag-zoom{position:fixed;inset:0;z-index:1100;background:rgba(10,2,14,.96);display:grid;grid-template-rows:auto 1fr}
 .mag-zoom header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;color:var(--lav);font-size:13px}
-.mag-zoom button{font:600 12px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--ivory);background:transparent;border:1px solid var(--line-dark);padding:10px 16px;border-radius:999px;cursor:pointer}
+.mag-zoom button{font:600 12px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--ivory);background:transparent;border:1px solid var(--line-dark);padding:0 18px;min-height:46px;min-width:46px;border-radius:999px;cursor:pointer}
 .mag-zoombox{overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom;padding:0 8px 24px}
 .mag-zoomrow{display:flex;gap:6px;justify-content:center;width:max-content;min-width:100%;margin:0 auto}
 .mag-zoomrow img{display:block;width:var(--zw);height:auto;background:#f4efe6}
-@media (max-width:520px){.mag-count{gap:8px}.mag-count div{padding:12px 2px}.mag-bar button,.mag-bar a{padding:9px 13px}}
+@media (max-width:520px){.mag-count{gap:8px}.mag-count div{padding:12px 2px}.mag-bar button,.mag-bar a{padding:0 15px}}
+@media (max-width:700px){.mag-sep{display:none}}
 .contact-aside address{font-style:normal;font-size:14px;line-height:1.7;color:var(--plum-muted)}
 .site-foot address.reach{font-style:normal;font-size:13px;line-height:1.75}
 .site-foot address.reach b{font-weight:600;color:var(--lav)}
@@ -4133,23 +4134,32 @@ function magRender(){
   if(MAG.celebrate){ MAG.celebrate=false; magConfetti(); }
   if(!MAG.open){ open.hidden=false; return; }
   reader.hidden=false;
-  const key=JSON.stringify(d.pages||[])+(d.pdf||"");
-  if(key!==MAG.pagesKey||!MAG.leaves.length){ MAG.pagesKey=key; magThumbs(); magBuild(); }
+  const key=JSON.stringify(d.pages||[])+(d.pdf||"")+JSON.stringify(d.mids||[])+JSON.stringify(d.thumbs||[]);
+  if(key!==MAG.pagesKey||!MAG.leaves.length){
+    MAG.pagesKey=key;
+    // lightweight versions (made by tools/magazine-optimize.ps1), keyed by the full-size page; a page without them just uses its original
+    MAG.mid={}; MAG.thumb={}; (d.pages||[]).forEach((src,i)=>{ if(!src) return; if(d.mids&&d.mids[i]) MAG.mid[src]=d.mids[i]; if(d.thumbs&&d.thumbs[i]) MAG.thumb[src]=d.thumbs[i]; });
+    magThumbs(); magBuild();
+  }
 }
 /* MAG.list holds the pages in reading order. In the two-page view a null entry is a blank page (an inside cover, or a filler that keeps open-book pairs together); on a phone blanks are skipped. */
 const magNum=i=>{ if(i<0||i>=MAG.list.length||!MAG.list[i]) return 0; let n=0; for(let k=0;k<=i;k++) if(MAG.list[k]) n++; return n; };
+/* The picture a page shows while reading: the phone-size version when one exists and is sharp enough for the page's on-screen size, otherwise the original.
+   The full-size original is always kept for Zoom. */
+function magDisp(orig){ const m=MAG.mid[orig]; return (m&&MAG.pw*Math.min(window.devicePixelRatio||1,3)<=1500)?m:orig; }
 function magFace(side,idx){
   const d=document.createElement("div"); d.className="mag-face "+side;
-  if(idx>=0&&MAG.list[idx]){ const img=document.createElement("img"); img.alt="Page "+magNum(idx)+" of "+MAG.data.issue.title; img.draggable=false; img.dataset.src=MAG.list[idx]; d.append(img); }
+  if(idx>=0&&MAG.list[idx]){ const img=document.createElement("img"); img.alt="Page "+magNum(idx)+" of "+MAG.data.issue.title; img.draggable=false; img.decoding="async"; img.dataset.src=magDisp(MAG.list[idx]); MAG.imgs[idx]=img; d.append(img); }
   else d.classList.add("blank");
   return d;
 }
-function magVisible(){ const {f,L,n,spread}=MAG; return spread?(f===0?[0]:[...(f>0?[2*f-1]:[]),...((f<L&&2*f<n)?[2*f]:[])]):[f]; }
+function magVisibleAt(f){ const {L,n,spread}=MAG; if(f<0||f>MAG.fMax) return []; return spread?(f===0?[0]:[...(f>0?[2*f-1]:[]),...((f<L&&2*f<n)?[2*f]:[])]):[f]; }
+function magVisible(){ return magVisibleAt(MAG.f); }
 function magBuild(){
   const all=(MAG.data&&MAG.data.pages)||[], real=all.filter(Boolean), book=mg("magBook"), stage=mg("magStage");
   mg("magEmpty").hidden=real.length>0; mg("magHint").hidden=!real.length; mg("magThumbs").hidden=!real.length;
   const pdf=mg("magPdf"); pdf.hidden=!MAG.data.pdf; if(MAG.data.pdf) pdf.href=MAG.data.pdf;
-  book.replaceChildren(); MAG.leaves=[]; MAG.real=real.length;
+  book.replaceChildren(); MAG.leaves=[]; MAG.imgs=[]; MAG.real=real.length;
   if(!real.length){ MAG.list=[]; MAG.n=0; mg("magPos").textContent=""; mg("magPrev").disabled=mg("magNext").disabled=true; return; }
   const full=mg("magReader").classList.contains("mag-full");
   const sw=Math.min(stage.clientWidth||innerWidth,1280), spread=sw>=860&&real.length>1;
@@ -4184,9 +4194,14 @@ function magShow(){
   mg("magThumbs").querySelectorAll("button").forEach(b=>{ if(shown.has(b.dataset.src)) b.setAttribute("aria-current","true"); else b.removeAttribute("aria-current"); });
   magImgs();
 }
+/* Load the page(s) on screen first, then ONLY the next page (or next spread) a moment later. Pages you have already seen come back from the browser's cache. */
+function magWant(idx,pri){
+  const img=MAG.imgs[idx]; if(!img||img.getAttribute("src")) return;
+  img.fetchPriority=pri; img.addEventListener("load",magAspect,{once:true}); img.src=img.dataset.src;
+}
 function magImgs(){
-  const lo=Math.max(0,MAG.f-3), hi=Math.min(MAG.L-1,MAG.f+3);
-  for(let i=lo;i<=hi;i++) MAG.leaves[i].querySelectorAll("img[data-src]").forEach(img=>{ if(!img.getAttribute("src")){ img.addEventListener("load",magAspect,{once:true}); img.src=img.dataset.src; } });
+  magVisible().forEach(i=>magWant(i,"high"));
+  clearTimeout(MAG.pre); MAG.pre=setTimeout(()=>magVisibleAt(MAG.f+1).forEach(i=>magWant(i,"low")),400);
 }
 function magAspect(e){
   if(MAG.aspectSet) return; MAG.aspectSet=true;
@@ -4203,10 +4218,16 @@ function magGo(nf){
   MAG.settle=setTimeout(()=>{ if(MAG.f===keep) MAG.leaves.forEach((l,i)=>{ l.style.zIndex=i<MAG.f?i+1:MAG.L-i+1; }); },950);
 }
 function magJump(p){ magGo(MAG.spread?(p===0?0:Math.ceil(p/2)):p); }
+/* The small preview strip: uses each page's tiny thumbnail (about 10-30 KB) and fetches a thumbnail only as it scrolls into view. */
 function magThumbs(){
   const box=mg("magThumbs"), pages=((MAG.data&&MAG.data.pages)||[]).filter(Boolean); box.replaceChildren();
+  if(MAG.thumbIO){ MAG.thumbIO.disconnect(); MAG.thumbIO=null; }
+  const io=("IntersectionObserver" in window)?new IntersectionObserver(es=>es.forEach(e=>{ if(!e.isIntersecting) return; const im=e.target; io.unobserve(im); im.src=im.dataset.src; }),{root:box,rootMargin:"0px 160px"}):null;
+  MAG.thumbIO=io;
   pages.forEach((src,i)=>{ const b=document.createElement("button"); b.type="button"; b.dataset.src=src; b.setAttribute("aria-label","Go to page "+(i+1));
-    const im=document.createElement("img"); im.loading="lazy"; im.decoding="async"; im.alt=""; im.src=src; b.append(im); b.addEventListener("click",()=>{ const k=MAG.list.indexOf(src); if(k>=0) magJump(k); }); box.append(b); });
+    const im=document.createElement("img"); im.decoding="async"; im.alt=""; im.dataset.src=MAG.thumb[src]||src; b.append(im);
+    b.addEventListener("click",()=>{ const k=MAG.list.indexOf(src); if(k>=0) magJump(k); }); box.append(b);
+    if(io) io.observe(im); else im.src=im.dataset.src; });
 }
 function magZoom(){
   if(!MAG.leaves.length||document.querySelector(".mag-zoom")) return;
@@ -4217,7 +4238,10 @@ function magZoom(){
   label.textContent="Scroll or pinch to read closely"; close.type="button"; close.textContent="Close"; head.append(label,close);
   const box=document.createElement("div"); box.className="mag-zoombox"; const row=document.createElement("div"); row.className="mag-zoomrow";
   const vw=innerWidth; row.style.setProperty("--zw",(vw<700?Math.round(vw*1.9):Math.round(Math.min(vw*0.9/idxs.length,900)))+"px");
-  idxs.forEach(i=>{ const im=document.createElement("img"); im.alt="Page "+magNum(i)+" enlarged"; im.src=MAG.list[i]; row.append(im); });
+  idxs.forEach(i=>{ const im=document.createElement("img"); im.alt="Page "+magNum(i)+" enlarged"; const orig=MAG.list[i], shown=MAG.imgs[i]&&MAG.imgs[i].currentSrc;
+    // show the page you were just reading straight away, then swap in the full-size original for close reading
+    if(shown&&!shown.endsWith(orig)){ im.src=shown; const big=new Image(); big.onload=()=>{ im.src=orig; }; big.src=orig; } else im.src=orig;
+    row.append(im); });
   box.append(row); wrap.append(head,box); document.body.append(wrap); document.body.style.overflow="hidden"; close.focus();
   const shut=()=>{ wrap.remove(); document.body.style.overflow=mg("magReader").classList.contains("mag-full")?"hidden":""; document.removeEventListener("keydown",esc); };
   const esc=e=>{ if(e.key==="Escape") shut(); };

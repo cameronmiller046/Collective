@@ -77,10 +77,24 @@ module.exports = function createMagazine({ dataDir, mediaDir, adminSecret, uploa
     const upcoming = db.issues.filter((i) => i.releaseDate).sort((a, b) => releaseMs(a) - releaseMs(b));
     return upcoming[0] || db.issues[0];
   }
-  function files(id) {
+  // Lightweight versions of each page, made by tools/magazine-optimize.ps1: thumb-NN (the small preview strip) and mid-NN (the phone/laptop size).
+  // They sit beside the originals, are never treated as pages, and the original is kept for Zoom. A page without them simply uses its original.
+  const DERIVED = /^(thumb|mid)-(\d\d)\.(webp|jpe?g)$/i;
+  const allFiles = (id) => {
     try {
       return fs.readdirSync(path.join(mediaDir, id)).filter((f) => /^[A-Za-z0-9._-]+$/.test(f) && TYPES[path.extname(f).toLowerCase()]).sort(natural);
     } catch { return []; }
+  };
+  const files = (id) => allFiles(id).filter((f) => !DERIVED.test(f));
+  // { thumb: { "07": "thumb-07.jpg" }, mid: { ... } } (WebP is preferred over JPEG when both exist)
+  function derivedFiles(id) {
+    const out = { thumb: {}, mid: {} };
+    for (const f of allFiles(id)) {
+      const m = DERIVED.exec(f); if (!m) continue;
+      const kind = m[1].toLowerCase(), cur = out[kind][m[2]];
+      if (!cur || /\.webp$/i.test(f)) out[kind][m[2]] = f;
+    }
+    return out;
   }
   // Page order: private/magazine/<issue>/order.json lists page files in reading order; a null entry is a deliberate blank page
   // (an inside cover, or a filler that keeps open-book pairs side by side). Without that file, pages follow their file names.
@@ -146,7 +160,14 @@ module.exports = function createMagazine({ dataDir, mediaDir, adminSecret, uploa
     }
     if (st === "released") {
       const q = preview ? "?preview=" + encodeURIComponent(preview) : "";
-      out.pages = pageFiles(it.id).map((f) => (f ? `/magazine-media/${it.id}/${f}${q}` : null));
+      const pf = pageFiles(it.id);
+      out.pages = pf.map((f) => (f ? `/magazine-media/${it.id}/${f}${q}` : null));
+      // phone-size and thumbnail versions, in the same order as pages (null where a page has none, so the reader falls back to the original)
+      const dv = derivedFiles(it.id), numOf = (f) => (f ? (/^page-(\d\d)\./i.exec(f) || [])[1] : null);
+      for (const [key, kind] of [["thumbs", "thumb"], ["mids", "mid"]]) {
+        const arr = pf.map((f) => { const n = numOf(f), d = n && dv[kind][n]; return d ? `/magazine-media/${it.id}/${d}${q}` : null; });
+        if (arr.some(Boolean)) out[key] = arr;
+      }
       const pdf = pdfFile(it.id);
       if (pdf) out.pdf = `/magazine-media/${it.id}/${pdf}${q}`;
     }
@@ -170,10 +191,22 @@ module.exports = function createMagazine({ dataDir, mediaDir, adminSecret, uploa
       const ext = path.extname(name).toLowerCase();
       // only pages listed in the issue's order (and its PDF) are ever served; any other file in the folder stays unreachable
       const listed = it ? pageFiles(id).filter(Boolean) : [];
-      if (!it || !TYPES[ext] || (!preview && !isReleased(it)) || !(listed.includes(name) || name === pdfFile(id))) { res.writeHead(404, { "Content-Type": "text/plain" }).end("Not found"); return true; }
-      fs.readFile(path.join(mediaDir, id, name), (err, data) => {
-        if (err) { res.writeHead(404, { "Content-Type": "text/plain" }).end("Not found"); return; }
-        res.writeHead(200, { "Content-Type": TYPES[ext], "Cache-Control": preview ? "no-store" : "public, max-age=3600", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": ext === ".pdf" ? "noindex" : "all" }).end(data);
+      const isDerived = !!it && DERIVED.test(name) && allFiles(id).includes(name); // a thumbnail or phone-size version of a page
+      if (!it || !TYPES[ext] || (!preview && !isReleased(it)) || !(listed.includes(name) || name === pdfFile(id) || isDerived)) { res.writeHead(404, { "Content-Type": "text/plain" }).end("Not found"); return true; }
+      const file = path.join(mediaDir, id, name);
+      // Published files are cached by browsers for a day (and may be re-shown while they refresh quietly for a week). A changed file is always picked up:
+      // the browser re-checks with the ETag and gets a tiny "not modified" answer when nothing changed. Private previews are never cached.
+      const cache = preview ? "no-store" : "public, max-age=86400, stale-while-revalidate=604800";
+      fs.stat(file, (e1, st) => {
+        if (e1 || !st.isFile()) { res.writeHead(404, { "Content-Type": "text/plain" }).end("Not found"); return; }
+        const etag = `W/"${st.size.toString(16)}-${Math.round(st.mtimeMs).toString(16)}"`;
+        if (!preview && req.headers["if-none-match"] === etag) { res.writeHead(304, { ETag: etag, "Cache-Control": cache }).end(); return; }
+        fs.readFile(file, (err, data) => {
+          if (err) { res.writeHead(404, { "Content-Type": "text/plain" }).end("Not found"); return; }
+          const h = { "Content-Type": TYPES[ext], "Cache-Control": cache, "X-Content-Type-Options": "nosniff", "X-Robots-Tag": ext === ".pdf" ? "noindex" : "all" };
+          if (!preview) h.ETag = etag;
+          res.writeHead(200, h).end(data);
+        });
       });
       return true;
     }
@@ -200,7 +233,7 @@ module.exports = function createMagazine({ dataDir, mediaDir, adminSecret, uploa
       send(res, 200, { issue: id, files: list });
       return true;
     }
-    if (!name || !(name === "order.json" || /^page-\d\d\.(webp|jpe?g|png)$/.test(name) || /^[A-Za-z0-9._-]+\.pdf$/.test(name))) { send(res, 400, { error: "That file name is not allowed." }); return true; }
+    if (!name || !(name === "order.json" || /^page-\d\d\.(webp|jpe?g|png)$/.test(name) || DERIVED.test(name) || /^[A-Za-z0-9._-]+\.pdf$/.test(name))) { send(res, 400, { error: "That file name is not allowed." }); return true; }
     const parts = []; let size = 0, tooBig = false;
     req.on("data", (c) => {
       if (tooBig) return;
@@ -226,7 +259,7 @@ module.exports = function createMagazine({ dataDir, mediaDir, adminSecret, uploa
       const now = Date.now();
       send(res, 200, {
         persistent, timezone: TZ, serverNow: now, previewToken: previewToken(), countdownDays: COUNTDOWN_DAYS,
-        issues: db.issues.map((i) => ({ ...i, releaseAt: releaseMs(i), released: isReleased(i), pages: pageFiles(i.id).filter(Boolean), blanks: pageFiles(i.id).filter((f) => !f).length, pdf: pdfFile(i.id) })),
+        issues: db.issues.map((i) => ({ ...i, releaseAt: releaseMs(i), released: isReleased(i), pages: pageFiles(i.id).filter(Boolean), blanks: pageFiles(i.id).filter((f) => !f).length, pdf: pdfFile(i.id), optimized: (() => { const d = derivedFiles(i.id); return { thumbs: Object.keys(d.thumb).length, mids: Object.keys(d.mid).length }; })() })),
       }, headers);
       return true;
     }

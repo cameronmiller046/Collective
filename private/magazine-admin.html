@@ -118,7 +118,9 @@ function render(){
   for(const k of ["title","tagline","edition","theme","volume","dateLabel"]) $("#"+k).value=I[k]||"";
   const box=$("#pages"); box.replaceChildren();
   if(!I.pages.length){ const q=document.createElement("p"); q.className="note"; q.textContent="No page images yet. The magazine page shows its opening screen and countdown, and the reader appears once pages are added."; box.append(q); }
-  else { const q=document.createElement("p"); q.textContent=I.pages.length+" page image"+(I.pages.length===1?"":"s")+" found"+(I.pdf?", plus a PDF ("+I.pdf+")":"")+"."; box.append(q); const ul=document.createElement("ul"); ul.className="files"; I.pages.forEach(f=>{const li=document.createElement("li");li.textContent=f;ul.append(li);}); box.append(ul); }
+  else { const q=document.createElement("p"); q.textContent=I.pages.length+" page image"+(I.pages.length===1?"":"s")+" found"+(I.pdf?", plus a PDF ("+I.pdf+")":"")+"."; box.append(q);
+    const o=I.optimized||{thumbs:0,mids:0}, full=o.mids>=I.pages.length&&o.thumbs>=I.pages.length, p2=document.createElement("p"); p2.className="note";
+    p2.textContent=full?"Phone-friendly versions: ready for all "+I.pages.length+" pages (small thumbnails and phone-size pages). The full-size originals are kept for Zoom.":"Phone-friendly versions: "+o.mids+" phone-size and "+o.thumbs+" thumbnails for "+I.pages.length+" pages. Pages without them still work but load more slowly on phones. Run tools/magazine-optimize.ps1 to add them."; box.append(p2); const ul=document.createElement("ul"); ul.className="files"; I.pages.forEach(f=>{const li=document.createElement("li");li.textContent=f;ul.append(li);}); box.append(ul); }
 }
 $("#f").addEventListener("submit",async e=>{
   e.preventDefault(); const b=$("#save"), m=$("#msg"); b.disabled=true; m.className="msg"; m.textContent="Saving…";
