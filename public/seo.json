@@ -6,13 +6,13 @@
   "routes": {
     "": {
       "title": "Life Coach Kia | Rooted & Crowned Collective",
-      "description": "Life Coach Kia's Rooted & Crowned Collective: self-discovery, chakra alignment, conscious living and personal growth through coaching, courses, books and community. Atlanta, GA.",
+      "description": "Life Coach Kia's Rooted & Crowned Collective: a holistic approach to self-discovery, chakra alignment, conscious living and personal growth through coaching, courses, books and community. Atlanta, GA.",
       "canonical": "/",
       "sitemap": true
     },
     "about": {
       "title": "Meet Life Coach Kia (Tekia Spruill) | Our Story | Rooted & Crowned",
-      "description": "Meet Coach Kia, also known as Tekia Spruill, founder, author and life coach, and the story behind Rooted & Crowned Collective: a journey of beginning again, from the Root up.",
+      "description": "Meet Coach Kia, also known as Tekia Spruill, founder, author and life coach, and the story behind Rooted & Crowned Collective: a holistic journey of beginning again, from the Root up.",
       "canonical": "/about",
       "sitemap": true
     },
@@ -30,7 +30,7 @@
     },
     "alignment-studio": {
       "title": "The Conscious Living Alignment Studio | Sound, Breath, Stillness, Roots & Movement | Rooted & Crowned Collective",
-      "description": "Where awareness becomes practice and alignment becomes a way of living. Guided practices for sound, breath, stillness, grounding and mindful movement. Free practices, with a private Members' Studio to follow.",
+      "description": "Where awareness becomes practice and alignment becomes a way of living. A holistic space of guided practices for sound, breath, stillness, grounding and mindful movement. Free practices, with a private Members' Studio to follow.",
       "canonical": "/alignment-studio",
       "sitemap": true
     },
